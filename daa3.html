@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Combinatorial Optimization Visualizer</title>
+<style>
+:root {
+  --bg-color:#f5f1ec;
+  --card-bg:#e3d7c5;
+  --btn-color:#bfa580;
+  --btn-hover:#a78b60;
+  --text-color:#3e2f1c;
+  --accent-color:#c49e75;
+}
+body {margin:0;font-family:'Segoe UI',sans-serif;background-color:var(--bg-color);color:var(--text-color);overflow-x:hidden;}
+h1,h2{text-align:center;margin:1rem 0;}
+.container{max-width:1200px;margin:auto;padding:1rem;}
+.card{background-color:var(--card-bg);border-radius:15px;padding:1.5rem;margin:1rem 0;box-shadow:0 5px 15px rgba(0,0,0,0.1);opacity:0;transform:translateY(30px);animation:fadeInUp 0.8s forwards;}
+@keyframes fadeInUp{to{opacity:1;transform:translateY(0);}}
+button{background-color:var(--btn-color);border:none;padding:0.8rem 1.5rem;border-radius:8px;color:white;font-weight:bold;cursor:pointer;transition:all 0.3s ease;margin-top:1rem;}
+button:hover{background-color:var(--btn-hover);transform:translateY(-3px);}
+input,select{padding:0.5rem 1rem;border-radius:8px;border:1px solid #bfa580;margin-right:1rem;font-size:1rem;}
+#visualCanvas{width:100%;max-width:1000px;height:500px;display:block;margin:1rem auto;background-color:#fdf6f0;border-radius:15px;box-shadow:0 5px 15px rgba(0,0,0,0.1);}
+#particles{position:fixed;top:0;left:0;width:100%;height:100%;z-index:-1;pointer-events:none;}
+#resultBox{background-color:var(--accent-color);color:white;padding:1rem;border-radius:10px;margin-top:1rem;font-family:sans-serif;line-height:1.5rem;max-height:150px;overflow-y:auto;}
+#explanationBox{background-color:#3e2f1c;color:white;padding:1rem;border-radius:10px;margin-top:1rem;max-height:200px;overflow-y:auto;font-family:sans-serif;line-height:1.5rem;}
+</style>
+</head>
+<body>
+<canvas id="particles"></canvas>
+<div class="container">
+<h1>Combinatorial Optimization Visualizer</h1>
+
+<div class="card">
+  <h2>Select Problem & Algorithm</h2>
+  <select id="problemSelect">
+    <option value="tsp">TSP</option>
+    <option value="knapsack">Knapsack</option>
+    <option value="nqueens">N-Queens</option>
+    <option value="graphmatching">Graph Matching</option>
+  </select>
+  <select id="algorithmSelect">
+    <option value="greedy">Greedy</option>
+    <option value="dp">Dynamic Programming</option>
+    <option value="backtracking">Backtracking</option>
+    <option value="branchbound">Branch & Bound</option>
+  </select>
+  <button onclick="setupProblem()">Setup</button>
+</div>
+
+<div class="card" id="inputCard"></div>
+
+<div class="card">
+  <button onclick="runAlgorithm()">Run Algorithm</button>
+</div>
+
+<canvas id="visualCanvas"></canvas>
+
+<div id="resultBox"></div>
+<div id="explanationBox"></div>
+</div>
+
+<script>
+// --- Particles ---
+const particleCanvas=document.getElementById('particles');
+const pctx=particleCanvas.getContext('2d');
+particleCanvas.width=window.innerWidth; particleCanvas.height=window.innerHeight;
+let particles=[];
+for(let i=0;i<100;i++){particles.push({x:Math.random()*window.innerWidth,y:Math.random()*window.innerHeight,r:Math.random()*2+1,dx:(Math.random()-0.5)*0.5,dy:(Math.random()-0.5)*0.5});}
+function drawParticles(){pctx.clearRect(0,0,particleCanvas.width,particleCanvas.height);for(let p of particles){pctx.beginPath();pctx.arc(p.x,p.y,p.r,0,Math.PI*2);pctx.fillStyle='rgba(160,130,100,0.2)';pctx.fill();p.x+=p.dx;p.y+=p.dy;if(p.x>window.innerWidth)p.x=0;if(p.x<0)p.x=window.innerWidth;if(p.y>window.innerHeight)p.y=0;if(p.y<0)p.y=window.innerHeight;}requestAnimationFrame(drawParticles);}
+drawParticles();
+
+// --- Canvas ---
+const canvas=document.getElementById('visualCanvas');
+const ctx=canvas.getContext('2d');
+canvas.width=canvas.offsetWidth; canvas.height=canvas.offsetHeight;
+
+// --- Globals ---
+let problem='', algorithm='', tspCities=[], tspPath=[], knapsackItems=[], capacity=0, Nqueens=8, graphNodes=[], graphEdges=[];
+const resultBox=document.getElementById('resultBox');
+const explanationBox=document.getElementById('explanationBox');
+
+function updateExplanation(text){explanationBox.innerHTML=text;}
+function displayResult(text){resultBox.innerHTML=text;}
+
+// --- Setup ---
+function setupProblem(){
+  problem=document.getElementById('problemSelect').value;
+  algorithm=document.getElementById('algorithmSelect').value;
+  const inputCard=document.getElementById('inputCard');
+  inputCard.innerHTML='';
+  if(problem==='tsp'){inputCard.innerHTML=`<h2>TSP Setup</h2><label>Cities count:</label><input type="number" id="cityCount" min="3" max="15" value="5"><button onclick="generateTSP()">Generate Cities</button>`;}
+  else if(problem==='knapsack'){inputCard.innerHTML=`<h2>Knapsack Setup</h2><label>Items (weight,value) comma-separated:</label><input type="text" id="itemsInput" value="2,10;3,20;5,30"><label>Capacity:</label><input type="number" id="capacityInput" value="7">`;}
+  else if(problem==='nqueens'){inputCard.innerHTML=`<h2>N-Queens Setup</h2><label>Board Size (N):</label><input type="number" id="nInput" min="4" max="12" value="8">`;}
+  else if(problem==='graphmatching'){inputCard.innerHTML=`<h2>Graph Matching Setup</h2><label>Number of Nodes:</label><input type="number" id="nodesInput" min="2" max="8" value="4">`;}
+  resultBox.innerHTML=''; explanationBox.innerHTML='';
+}
+
+// --- TSP ---
+function generateTSP(){
+  const n=parseInt(document.getElementById('cityCount').value); tspCities=[]; tspPath=[]; ctx.clearRect(0,0,canvas.width,canvas.height);
+  for(let i=0;i<n;i++){tspCities.push({x:Math.random()*(canvas.width-60)+30,y:Math.random()*(canvas.height-60)+30});}
+  drawTSP();
+}
+function drawTSP(path=[]){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#bfa580';tspCities.forEach(c=>{ctx.beginPath();ctx.arc(c.x,c.y,8,0,Math.PI*2);ctx.fill();});if(path.length>1){ctx.strokeStyle='#c49e75';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(path[0].x,path[0].y);for(let i=1;i<path.length;i++)ctx.lineTo(path[i].x,path[i].y);ctx.stroke();}}
+function solveTSP(){
+  tspPath=[];
+  if(algorithm==='greedy'){
+    const unvisited=[...tspCities]; tspPath=[unvisited.shift()];
+    while(unvisited.length>0){let last=tspPath[tspPath.length-1];let nearest=unvisited.reduce((a,b)=>Math.hypot(a.x-last.x,a.y-last.y)<Math.hypot(b.x-last.x,b.y-last.y)?a:b); tspPath.push(nearest); unvisited.splice(unvisited.indexOf(nearest),1);}
+  } else {tspPath=[...tspCities];} // placeholder for other algorithms
+  animateTSP(0);
+}
+function animateTSP(i){
+  if(i>=tspPath.length-1){let distance=tspPath.reduce((sum,c,j)=>j===0?0:sum+Math.hypot(c.x-tspPath[j-1].x,c.y-tspPath[j-1].y),0).toFixed(2);displayResult(`TSP completed! Distance: ${distance}`);updateExplanation('All cities visited. Path finalized.');return;}
+  drawTSP(tspPath.slice(0,i+1));
+  updateExplanation(`Step ${i+1}: Moving from city ${i+1} to city ${i+2}`);
+  requestAnimationFrame(()=>animateTSP(i+1));
+}
+
+// --- Knapsack ---
+function solveKnapsack(){
+  const itemsText=document.getElementById('itemsInput').value; capacity=parseInt(document.getElementById('capacityInput').value);
+  knapsackItems=itemsText.split(';').map(i=>{const [w,v]=i.split(',').map(Number);return{weight:w,value:v};});
+  if(algorithm==='greedy'){animateKnapsack(knapsackItems,0,capacity,0,[]);}
+  else{let dp=knapsackDP(knapsackItems,capacity); displayResult(`Knapsack total value (DP): ${dp.totalValue}`); updateExplanation('DP calculation done.');}
+}
+function animateKnapsack(items,index,remaining,totalValue,taken){
+  if(index>=items.length){displayResult(`Knapsack total value: ${totalValue}`); return;}
+  if(items[index].weight<=remaining){remaining-=items[index].weight; totalValue+=items[index].value; taken.push(items[index]); drawBag(taken); updateExplanation(`Picking item ${index+1}: weight ${items[index].weight}, value ${items[index].value}, remaining capacity ${remaining}`);}
+  else updateExplanation(`Skipping item ${index+1}: weight ${items[index].weight}, remaining capacity ${remaining}`);
+  setTimeout(()=>animateKnapsack(items,index+1,remaining,totalValue,taken),700);
+}
+function drawBag(items){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#bfa580';ctx.fillRect(canvas.width/2-50,canvas.height-100,100,100);let y=canvas.height-100;items.forEach((it,i)=>{ctx.fillStyle='#c49e75';ctx.fillRect(canvas.width/2-40,y-30*(i+1),40,30);ctx.fillStyle='white';ctx.fillText(`${it.value}`,canvas.width/2-20,y-30*(i+1)+20);});}
+function knapsackDP(items,capacity){const n=items.length; const dp=Array.from({length:n+1},()=>Array(capacity+1).fill(0));for(let i=1;i<=n;i++){for(let w=0;w<=capacity;w++){if(items[i-1].weight<=w) dp[i][w]=Math.max(dp[i-1][w], dp[i-1][w-items[i-1].weight]+items[i-1].value); else dp[i][w]=dp[i-1][w];}}let w=capacity,taken=[];for(let i=n;i>0;i--){if(dp[i][w]!==dp[i-1][w]){taken.push(i-1); w-=items[i-1].weight;}}return {totalValue:dp[n][capacity],taken};}
+
+// --- N-Queens ---
+function solveNQueens(){
+  Nqueens=parseInt(document.getElementById('nInput').value);
+  let board=Array(Nqueens).fill(-1),solution=[];
+  function place(row){
+    if(row===Nqueens){solution=[...board]; return true;}
+    for(let col=0;col<Nqueens;col++){
+      let safe=true;
+      for(let r=0;r<row;r++) if(board[r]===col||Math.abs(board[r]-col)===row-r) safe=false;
+      if(safe){board[row]=col;if(place(row+1)) return true; board[row]=-1;}
+    }
+    return false;
+  }
+  place(0); animateNQueens(0,solution);
+}
+function animateNQueens(row,solution){
+  if(row>=solution.length){updateExplanation('All queens placed.'); displayResult('N-Queens solution completed.'); return;}
+  drawNQueens(solution,row);
+  updateExplanation(`Placing queen at row ${row+1}, column ${solution[row]+1}`);
+  setTimeout(()=>animateNQueens(row+1,solution),700);
+}
+function drawNQueens(solution,row){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  let cellSize=Math.min(canvas.width,canvas.height)/Nqueens;
+  ctx.strokeStyle='#3e2f1c';
+  for(let i=0;i<Nqueens;i++) for(let j=0;j<Nqueens;j++) ctx.strokeRect(j*cellSize,i*cellSize,cellSize,cellSize);
+  ctx.fillStyle='#c49e75';
+  for(let r=0;r<=row;r++){
+    ctx.beginPath();
+    ctx.arc(solution[r]*cellSize+cellSize/2,r*cellSize+cellSize/2,cellSize/3,0,Math.PI*2);
+    ctx.fill();
+  }
+}
+
+// --- Graph Matching ---
+function solveGraphMatching(){const n=parseInt(document.getElementById('nodesInput').value);graphNodes=[];graphEdges=[];for(let i=0;i<n;i++) graphNodes.push({x:Math.random()*(canvas.width-60)+30,y:Math.random()*(canvas.height-60)+30,id:i});for(let i=0;i<n;i++) for(let j=i+1;j<n;j++) graphEdges.push({u:i,v:j}); animateGraphMatching(0);}
+function animateGraphMatching(index){ctx.clearRect(0,0,canvas.width,canvas.height);graphEdges.forEach((e,i)=>{ctx.beginPath();ctx.moveTo(graphNodes[e.u].x,graphNodes[e.u].y);ctx.lineTo(graphNodes[e.v].x,graphNodes[e.v].y);ctx.strokeStyle=(i<=index)?'#c49e75':'#bfa580';ctx.lineWidth=(i<=index)?3:1;ctx.stroke();});graphNodes.forEach(n=>{ctx.beginPath();ctx.arc(n.x,n.y,8,0,Math.PI*2);ctx.fillStyle='#bfa580';ctx.fill();});if(index<graphEdges.length-1){updateExplanation(`Connecting edge between node ${graphEdges[index].u} and ${graphEdges[index].v}`);setTimeout(()=>animateGraphMatching(index+1),700);} else {updateExplanation('All edges connected.'); displayResult('Graph Matching completed.');}}
+
+// --- Run Algorithm ---
+function runAlgorithm(){displayResult('Running...');updateExplanation('');algorithm=document.getElementById('algorithmSelect').value; if(problem==='tsp') solveTSP(); else if(problem==='knapsack') solveKnapsack(); else if(problem==='nqueens') solveNQueens(); else if(problem==='graphmatching') solveGraphMatching();}
+</script>
+</body>
+</html>
